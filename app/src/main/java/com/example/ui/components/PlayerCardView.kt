@@ -357,7 +357,8 @@ fun CollectiblePlayerCard(
     val corner = if (compact) 14.dp else 18.dp
     val shape = RoundedCornerShape(corner)
 
-    val shimmerOffset = if (isHolo) {
+    val hasSheen = isHolo || (!compact && player.rarity == CardRarity.SILVER)
+    val shimmerOffset = if (hasSheen) {
         val transition = rememberInfiniteTransition(label = "holo_${player.id}")
         transition.animateFloat(
             initialValue = -0.6f,
@@ -367,7 +368,8 @@ fun CollectiblePlayerCard(
                     durationMillis = when (player.rarity) {
                         CardRarity.ONE_OF_ONE -> 2100
                         CardRarity.ICON_HOLO -> 2600
-                        else -> 3600
+                        CardRarity.TOTW -> 3200
+                        else -> 4400
                     },
                     easing = LinearEasing
                 ),
@@ -389,227 +391,127 @@ fun CollectiblePlayerCard(
             )
         )
         player.rarity == CardRarity.ICON_HOLO -> Brush.linearGradient(
-            listOf(FloodlightGold, PitchCyan, PrismViolet, FloodlightGold)
+            listOf(FloodlightGold, Color(0xFFF472B6), PitchCyan, PrismViolet, FloodlightGold)
         )
         player.rarity == CardRarity.TOTW -> Brush.linearGradient(
-            listOf(RarityTotwAccent, PitchCyan, Color(0xFF6366F1))
+            listOf(RarityTotwAccent, PitchEmerald, PitchCyan)
         )
-        else -> Brush.verticalGradient(listOf(accent.copy(alpha = 0.9f), accent.copy(alpha = 0.35f)))
+        player.rarity == CardRarity.GOLD -> Brush.linearGradient(
+            listOf(Color(0xFFFEF08A), FloodlightGold, Color(0xFFB45309), FloodlightGold)
+        )
+        player.rarity == CardRarity.SILVER -> Brush.linearGradient(
+            listOf(Color(0xFFF8FAFC), Color(0xFF38BDF8), Color(0xFFCBD5E1), Color(0xFFC084FC))
+        )
+        else -> Brush.linearGradient(
+            listOf(player.clubPrimaryColor.copy(alpha = 0.95f), Color(0xFF475569), player.clubPrimaryColor.copy(alpha = 0.65f))
+        )
     }
 
     Surface(
         shape = shape,
         color = StadiumVoid,
-        shadowElevation = if (isOneOfOne) 14.dp else if (isHolo) 10.dp else 4.dp,
+        shadowElevation = if (isOneOfOne) 14.dp else if (isHolo) 10.dp else 5.dp,
         modifier = modifier
-            .aspectRatio(0.69f)
+            .aspectRatio(0.68f)
             .border(
-                width = if (isSelected || isOneOfOne) 2.4.dp else if (isHolo) 2.dp else 1.2.dp,
+                width = if (isSelected || isOneOfOne) 2.6.dp else if (isHolo) 2.2.dp else 1.5.dp,
                 brush = borderBrush,
                 shape = shape
             )
             .clip(shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(rarityGradient(player.rarity))
-        ) {
-            // Dynamic variant artwork & holographic aura behind the isolated player+kit cutout
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Topps Kick / Chrome / Finest / SuperFractor card stock & insert artwork
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-
-                // Soft club-kit color ambient aura directly behind player silhouette (no ground/stadium image)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            when {
-                                isOneOfOne -> RarityOneOfOneCrimson.copy(alpha = 0.42f)
-                                player.rarity == CardRarity.ICON_HOLO -> FloodlightGold.copy(alpha = 0.34f)
-                                player.rarity == CardRarity.TOTW -> RarityTotwAccent.copy(alpha = 0.30f)
-                                else -> player.clubPrimaryColor.copy(alpha = 0.28f)
-                            },
-                            Color.Transparent
-                        ),
-                        center = Offset(w * 0.62f, h * 0.34f),
-                        radius = w * 0.62f
-                    ),
-                    radius = w * 0.62f,
-                    center = Offset(w * 0.62f, h * 0.34f)
-                )
-
-                if (isOneOfOne) {
-                    val pulse = (shimmerOffset + 0.6f) / 2.2f
-                    val ringRadius = w * (0.28f + 0.36f * pulse)
-                    // Pulsing mythic shockwave rings radiating behind the 1/1 player
-                    drawCircle(
-                        color = RarityOneOfOneAqua.copy(alpha = ((1f - pulse) * 0.48f).coerceIn(0f, 1f)),
-                        radius = ringRadius,
-                        center = Offset(w * 0.60f, h * 0.34f),
-                        style = Stroke(width = 2.dp.toPx())
-                    )
-                    drawCircle(
-                        color = RarityOneOfOneAccent.copy(alpha = ((1f - (pulse + 0.5f) % 1f) * 0.40f).coerceIn(0f, 1f)),
-                        radius = w * (0.24f + 0.34f * ((pulse + 0.5f) % 1f)),
-                        center = Offset(w * 0.60f, h * 0.34f),
-                        style = Stroke(width = 1.5.dp.toPx())
-                    )
-                    // Prismatic diagonal light beams
-                    val sx = w * shimmerOffset
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                RarityOneOfOneCrimson.copy(alpha = 0.26f),
-                                RarityOneOfOneAccent.copy(alpha = 0.36f),
-                                RarityOneOfOneAqua.copy(alpha = 0.30f),
-                                PrismViolet.copy(alpha = 0.26f),
-                                Color.Transparent
-                            ),
-                            start = Offset(sx - w * 0.48f, 0f),
-                            end = Offset(sx + w * 0.48f, h)
-                        )
-                    )
-                    // Diamond sparkle burst
-                    for (i in 0..11) {
-                        val angle = shimmerOffset * PI * 2 + i * 0.62
-                        val px = w * (0.08f + ((i * 31) % 84) / 100f)
-                        val py = h * (0.06f + ((i * 23) % 78) / 100f)
-                        val r = (1.6f + sin(angle).toFloat().coerceAtLeast(0f) * 3.0f).dp.toPx()
-                        val starColor = when (i % 3) {
-                            0 -> RarityOneOfOneAccent
-                            1 -> RarityOneOfOneAqua
-                            else -> RarityOneOfOneCrimson
-                        }
-                        drawCircle(
-                            color = starColor.copy(alpha = (0.38f + 0.58f * cos(angle).toFloat()).coerceIn(0f, 1f)),
-                            radius = r,
-                            center = Offset(px, py)
-                        )
-                    }
-                } else if (isHolo) {
-                    val sx = w * shimmerOffset
-                    if (player.rarity == CardRarity.TOTW) {
-                        // Crisp electric speed lines for Team of the Week variant
-                        for (k in 0..2) {
-                            val startY = h * (0.14f + k * 0.16f)
-                            drawLine(
-                                color = RarityTotwAccent.copy(alpha = 0.22f),
-                                start = Offset(0f, startY + 24f),
-                                end = Offset(w, startY - 36f),
-                                strokeWidth = (1.8f + k).dp.toPx()
-                            )
-                        }
-                    }
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                PitchCyan.copy(alpha = 0.24f),
-                                FloodlightGold.copy(alpha = 0.28f),
-                                PrismViolet.copy(alpha = 0.22f),
-                                Color.Transparent
-                            ),
-                            start = Offset(sx - w * 0.4f, 0f),
-                            end = Offset(sx + w * 0.4f, h)
-                        )
-                    )
-                    // Floating sparkle stars for Icon Holo
-                    if (player.rarity == CardRarity.ICON_HOLO) {
-                        for (i in 0..7) {
-                            val angle = shimmerOffset * PI * 2 + i * 0.85
-                            val px = w * (0.12f + ((i * 37) % 76) / 100f)
-                            val py = h * (0.08f + ((i * 29) % 72) / 100f)
-                            val r = (1.5f + sin(angle).toFloat().coerceAtLeast(0f) * 2.5f).dp.toPx()
-                            drawCircle(
-                                color = RarityIconAccent.copy(alpha = (0.35f + 0.55f * cos(angle).toFloat()).coerceIn(0f, 1f)),
-                                radius = r,
-                                center = Offset(px, py)
-                            )
-                        }
-                    }
-                }
+                drawToppsCardArtwork(player = player, shimmerOffset = shimmerOffset, compact = compact)
             }
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = if (compact) 7.dp else 10.dp, vertical = if (compact) 7.dp else 9.dp)
+                    .padding(horizontal = if (compact) 6.dp else 9.dp, vertical = if (compact) 6.dp else 8.dp)
             ) {
-                // Top Row: Rating + Position + Isolated Player & Kit Cutout (NO background box!)
+                // Top Row: Topps OVR Shield + Isolated Player & Kit Cutout floating on the card stock
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(0.57f),
+                        .weight(0.56f),
                     verticalAlignment = Alignment.Top
                 ) {
+                    // Angled Topps-style Rating Shield Badge
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(top = 2.dp)
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 10.dp, bottomEnd = 12.dp, bottomStart = 4.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = when (player.rarity) {
+                                        CardRarity.ONE_OF_ONE -> listOf(RarityOneOfOneCrimson.copy(alpha = 0.92f), Color(0xFF1A0710).copy(alpha = 0.94f))
+                                        CardRarity.ICON_HOLO -> listOf(Color(0xFF4C1D95).copy(alpha = 0.92f), Color(0xFF0F172A).copy(alpha = 0.92f))
+                                        CardRarity.TOTW -> listOf(Color(0xFF072B3F).copy(alpha = 0.92f), Color(0xFF04121C).copy(alpha = 0.92f))
+                                        CardRarity.GOLD -> listOf(Color(0xFF78350F).copy(alpha = 0.92f), Color(0xFF1C1003).copy(alpha = 0.92f))
+                                        CardRarity.SILVER -> listOf(Color(0xFF334155).copy(alpha = 0.92f), Color(0xFF0F172A).copy(alpha = 0.92f))
+                                        CardRarity.COMMON -> listOf(player.clubPrimaryColor.copy(alpha = 0.92f), Color(0xFF0B111B).copy(alpha = 0.92f))
+                                    }
+                                )
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = accent.copy(alpha = 0.85f),
+                                shape = RoundedCornerShape(topStart = 4.dp, topEnd = 10.dp, bottomEnd = 12.dp, bottomStart = 4.dp)
+                            )
+                            .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = if (compact) 3.dp else 4.dp)
                     ) {
                         Text(
                             text = player.overall.toString(),
                             fontFamily = BarlowCondensedFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = if (compact) 23.sp else 33.sp,
-                            lineHeight = if (compact) 22.sp else 30.sp,
-                            color = if (isOneOfOne) RarityOneOfOneAccent else ChalkWhite
+                            fontSize = if (compact) 21.sp else 30.sp,
+                            lineHeight = if (compact) 20.sp else 27.sp,
+                            color = when {
+                                isOneOfOne -> RarityOneOfOneAccent
+                                player.rarity == CardRarity.GOLD -> Color(0xFFFEF08A)
+                                else -> ChalkWhite
+                            }
                         )
                         Text(
                             text = player.position,
                             fontFamily = JetBrainsMonoFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = if (compact) 9.sp else 11.sp,
+                            fontSize = if (compact) 8.sp else 10.sp,
                             color = accent
                         )
-                        Spacer(Modifier.height(4.dp))
-                        // Club mini pill
+                        Spacer(Modifier.height(2.dp))
+                        // Club mini badge
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(3.dp))
                                 .background(player.clubPrimaryColor)
-                                .border(0.8.dp, player.clubSecondaryColor.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                                .border(0.7.dp, player.clubSecondaryColor.copy(alpha = 0.8f), RoundedCornerShape(3.dp))
+                                .padding(horizontal = 3.dp, vertical = 1.dp)
                         ) {
                             Text(
                                 text = player.clubCode,
                                 fontFamily = JetBrainsMonoFamily,
-                                fontSize = if (compact) 7.sp else 8.sp,
+                                fontSize = if (compact) 6.5.sp else 7.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (player.clubCode == "SWA" || player.clubCode == "BOL" || player.clubCode == "WAT" || player.clubCode == "WOL") Color.Black else Color.White
+                                color = if (player.clubCode in setOf("SWA", "BOL", "WAT", "WOL", "DER", "PNE")) Color.Black else Color.White
                             )
                         }
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(1.dp))
                         Text(
                             text = player.nationality,
                             fontFamily = JetBrainsMonoFamily,
-                            fontSize = if (compact) 7.sp else 8.sp,
-                            color = ChalkWhite.copy(alpha = 0.85f)
+                            fontSize = if (compact) 6.5.sp else 7.5.sp,
+                            color = ChalkWhite.copy(alpha = 0.86f)
                         )
-                        if (isOneOfOne) {
-                            Spacer(Modifier.height(3.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(RarityOneOfOneCrimson)
-                                    .padding(horizontal = 4.dp, vertical = 1.dp)
-                            ) {
-                                Text(
-                                    text = player.serialLabel ?: "1/1",
-                                    fontFamily = JetBrainsMonoFamily,
-                                    fontSize = if (compact) 7.sp else 8.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ChalkWhite
-                                )
-                            }
-                        }
                     }
 
                     Spacer(Modifier.width(2.dp))
 
-                    // Pure player + kit silhouette floating straight on the holographic card canvas
+                    // Pure player + kit cutout floating directly over Topps Kick insert artwork
                     Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                         RealPlayerPortrait(
                             player = player,
@@ -619,114 +521,111 @@ fun CollectiblePlayerCard(
                     }
                 }
 
-                Spacer(Modifier.height(if (compact) 3.dp else 5.dp))
+                Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
 
-                // Player Name Plate
+                // Topps Kick Nameplate Ribbon Banner
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(if (compact) 5.dp else 7.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = when (player.rarity) {
+                                    CardRarity.ONE_OF_ONE -> listOf(RarityOneOfOneCrimson, Color(0xFF28102A), RarityOneOfOneAqua.copy(alpha = 0.85f))
+                                    CardRarity.ICON_HOLO -> listOf(Color(0xFF6D28D9), Color(0xFF1E1B4B), Color(0xFFBE185D))
+                                    CardRarity.TOTW -> listOf(Color(0xFF0284C7), Color(0xFF06253A), PitchEmerald.copy(alpha = 0.90f))
+                                    CardRarity.GOLD -> listOf(Color(0xFFB45309), Color(0xFF451A03), Color(0xFFD97706))
+                                    CardRarity.SILVER -> listOf(Color(0xFF475569), Color(0xFF1E293B), Color(0xFF64748B))
+                                    CardRarity.COMMON -> listOf(player.clubPrimaryColor, Color(0xFF0F172A), player.clubPrimaryColor.copy(alpha = 0.82f))
+                                }
+                            )
+                        )
+                        .border(
+                            0.8.dp,
+                            accent.copy(alpha = 0.72f),
+                            RoundedCornerShape(if (compact) 5.dp else 7.dp)
+                        )
+                        .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = if (compact) 2.dp else 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
                         text = if (compact) player.shortName.uppercase() else player.name.uppercase(),
                         fontFamily = BarlowCondensedFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = if (compact) 13.sp else 17.sp,
+                        fontSize = if (compact) 12.sp else 16.sp,
+                        lineHeight = if (compact) 12.sp else 16.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = if (isOneOfOne) RarityOneOfOneAccent else ChalkWhite,
                         textAlign = TextAlign.Center
                     )
-                    if (!compact) {
-                        val subLabel = when {
-                            isOneOfOne -> "${player.club} · 1/1 GENESIS"
-                            player.rarity == CardRarity.ICON_HOLO -> "${player.club} · ICON HOLO"
-                            player.rarity == CardRarity.TOTW -> "${player.club} · ACTION TOTW"
-                            else -> player.club
-                        }
-                        Text(
-                            text = subLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isOneOfOne) RarityOneOfOneAqua else ChalkWhite.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = if (compact) toppsSeriesLabel(player.rarity) else "${player.club.uppercase()} · ${toppsSeriesLabel(player.rarity)}",
+                        fontFamily = JetBrainsMonoFamily,
+                        fontSize = if (compact) 6.sp else 7.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp,
+                        color = when {
+                            isOneOfOne -> RarityOneOfOneAqua
+                            player.rarity == CardRarity.GOLD -> Color(0xFFFEF08A)
+                            player.rarity == CardRarity.TOTW -> Color(0xFFE0F2FE)
+                            else -> ChalkWhite.copy(alpha = 0.82f)
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
-                // Accent Divider
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = if (compact) 3.dp else 4.dp)
-                        .height(if (isOneOfOne) 1.5.dp else 1.dp)
-                        .background(
-                            if (isOneOfOne) Brush.horizontalGradient(
-                                listOf(RarityOneOfOneCrimson, RarityOneOfOneAccent, RarityOneOfOneAqua)
-                            ) else Brush.horizontalGradient(
-                                listOf(accent.copy(alpha = 0.35f), accent.copy(alpha = 0.75f), accent.copy(alpha = 0.35f))
-                            )
-                        )
-                )
+                Spacer(Modifier.height(if (compact) 3.dp else 5.dp))
 
-                // 6-Stat Matrix
-                Row(
+                // Topps / Match Attax Structured 2x3 Stat Pill Grid
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(0.31f),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+                        .weight(0.28f),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp, Alignment.CenterVertically)
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        StatPair("PAC", player.pace, compact, isOneOfOne)
-                        StatPair("SHO", player.shooting, compact, isOneOfOne)
-                        StatPair("PAS", player.passing, compact, isOneOfOne)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(if (compact) 28.dp else 38.dp)
-                            .background(Color.White.copy(alpha = 0.16f))
-                    )
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        StatPair("DRI", player.dribbling, compact, isOneOfOne)
-                        StatPair("DEF", player.defending, compact, isOneOfOne)
-                        StatPair("PHY", player.physical, compact, isOneOfOne)
-                    }
-                }
-            }
-
-            // Corner Status Chips
-            if (isHolo && badgeText == null && !isListed && !inXi) {
-                if (isOneOfOne) {
-                    CornerStatusPill(
-                        label = "1/1",
-                        tint = RarityOneOfOneAqua,
-                        icon = Icons.Rounded.AutoAwesome,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(if (compact) 4.dp else 6.dp)
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(if (compact) 4.dp else 6.dp)
-                            .clip(CircleShape)
-                            .background(StadiumVoid.copy(alpha = 0.75f))
-                            .padding(3.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = "Holographic card",
-                            tint = accent,
-                            modifier = Modifier.size(if (compact) 11.dp else 14.dp)
-                        )
+                        StatTile("PAC", player.pace, accent, compact, isOneOfOne, Modifier.weight(1f))
+                        StatTile("SHO", player.shooting, accent, compact, isOneOfOne, Modifier.weight(1f))
+                        StatTile("PAS", player.passing, accent, compact, isOneOfOne, Modifier.weight(1f))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)
+                    ) {
+                        StatTile("DRI", player.dribbling, accent, compact, isOneOfOne, Modifier.weight(1f))
+                        StatTile("DEF", player.defending, accent, compact, isOneOfOne, Modifier.weight(1f))
+                        StatTile("PHY", player.physical, accent, compact, isOneOfOne, Modifier.weight(1f))
                     }
                 }
             }
 
+            // Corner Serial / Status Pills
             when {
                 isListed -> CornerStatusPill("LISTED", FloodlightGold, Icons.Rounded.Sell, Modifier.align(Alignment.TopEnd).padding(4.dp))
                 inXi -> CornerStatusPill("XI", PitchEmerald, Icons.Rounded.CheckCircle, Modifier.align(Alignment.TopEnd).padding(4.dp))
                 badgeText != null -> CornerStatusPill(badgeText, accent, null, Modifier.align(Alignment.TopEnd).padding(4.dp))
+                isOneOfOne -> CornerStatusPill(player.serialLabel ?: "1/1", RarityOneOfOneAqua, Icons.Rounded.AutoAwesome, Modifier.align(Alignment.TopEnd).padding(if (compact) 4.dp else 6.dp))
+                isHolo -> Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(if (compact) 4.dp else 6.dp)
+                        .clip(CircleShape)
+                        .background(StadiumVoid.copy(alpha = 0.78f))
+                        .border(0.8.dp, accent.copy(alpha = 0.8f), CircleShape)
+                        .padding(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = "Insert parallel",
+                        tint = accent,
+                        modifier = Modifier.size(if (compact) 10.dp else 13.dp)
+                    )
+                }
             }
         }
     }
@@ -762,23 +661,42 @@ private fun CornerStatusPill(
 }
 
 @Composable
-private fun StatPair(label: String, value: Int, compact: Boolean, isMythic: Boolean = false) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)
+private fun StatTile(
+    label: String,
+    value: Int,
+    accent: Color,
+    compact: Boolean,
+    isMythic: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val valColor = when {
+        isMythic && value >= 95 -> RarityOneOfOneAqua
+        value >= 90 -> FloodlightGold
+        else -> ChalkWhite
+    }
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(if (compact) 3.dp else 5.dp))
+            .background(Color.Black.copy(alpha = 0.56f))
+            .border(0.6.dp, accent.copy(alpha = 0.34f), RoundedCornerShape(if (compact) 3.dp else 5.dp))
+            .padding(vertical = if (compact) 1.5.dp else 2.5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = value.toString(),
             fontFamily = JetBrainsMonoFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = if (compact) 9.sp else 11.sp,
-            color = if (isMythic && value >= 95) RarityOneOfOneAqua else ChalkWhite
+            fontSize = if (compact) 8.5.sp else 10.5.sp,
+            lineHeight = if (compact) 9.sp else 11.sp,
+            color = valColor
         )
         Text(
             text = label,
             fontFamily = JetBrainsMonoFamily,
-            fontSize = if (compact) 7.sp else 9.sp,
-            color = ChalkWhite.copy(alpha = 0.72f)
+            fontSize = if (compact) 5.5.sp else 7.sp,
+            lineHeight = if (compact) 6.sp else 7.5.sp,
+            color = ChalkWhite.copy(alpha = 0.68f)
         )
     }
 }
+

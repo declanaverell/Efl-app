@@ -120,8 +120,38 @@ data class ResolvedPlayerImage(
  * All non-cutout images are cropped to player+kit only via [PlayerBackgroundRemover].
  */
 object PlayerImageRepository {
-    private const val PREFS_NAME = "champ_xi_photo_cache_v5"
-    private const val USER_AGENT = "ChampXI/1.0 (https://champ-xi.example; dev@champ-xi.example) Android OkHttp"
+    private const val PREFS_NAME = "champ_xi_photo_cache_v6"
+    private const val USER_AGENT = "ChampXI/1.0 (https://github.com/champ-xi; dev@champxi.app) Android OkHttp"
+
+    /** Verified studio cutouts & action renders pre-seeded so the launch/showcase cards show real players immediately. */
+    private val verifiedSeedBundles: Map<String, ResolvedPlayerImage> = mapOf(
+        "will_lankshear" to ResolvedPlayerImage(
+            cutoutUrl = "https://r2.thesportsdb.com/images/media/player/cutout/v6ryoe1788952147.png",
+            renderUrl = "https://r2.thesportsdb.com/images/media/player/render/ppv7l61739970591.png",
+            thumbUrl = "https://r2.thesportsdb.com/images/media/player/thumb/yf680m1739970426.jpg"
+        ),
+        "amario_cozier_duberry" to ResolvedPlayerImage(
+            cutoutUrl = "https://r2.thesportsdb.com/images/media/player/cutout/ka8g141789545870.png",
+            renderUrl = "https://r2.thesportsdb.com/images/media/player/render/imkjsv1738933974.png",
+            thumbUrl = "https://r2.thesportsdb.com/images/media/player/thumb/g749dj1738933747.jpg"
+        ),
+        "jarrod_bowen" to ResolvedPlayerImage(
+            cutoutUrl = "https://r2.thesportsdb.com/images/media/player/cutout/50o1tg1789122122.png",
+            renderUrl = "https://r2.thesportsdb.com/images/media/player/render/yxoibq1715263684.png",
+            thumbUrl = "https://r2.thesportsdb.com/images/media/player/thumb/urha211772132839.jpg",
+            fanartUrls = listOf(
+                "https://r2.thesportsdb.com/images/media/player/fanart/4wj2ig1732568790.jpg",
+                "https://r2.thesportsdb.com/images/media/player/fanart/yt8x3q1717623919.jpg",
+                "https://r2.thesportsdb.com/images/media/player/fanart/f73hsw1732568424.jpg",
+                "https://r2.thesportsdb.com/images/media/player/fanart/79ybn31732568344.jpg"
+            )
+        ),
+        "viktor_johansson" to ResolvedPlayerImage(
+            cutoutUrl = "https://r2.thesportsdb.com/images/media/player/cutout/8a60hb1789039451.png",
+            renderUrl = "https://r2.thesportsdb.com/images/media/player/render/xw5phl1731959954.png",
+            thumbUrl = "https://r2.thesportsdb.com/images/media/player/thumb/a1784383ecfd2ec38196aa82a9229089.jpg"
+        )
+    )
 
     private val memoryCache = ConcurrentHashMap<String, ResolvedPlayerImage>()
     private val failedTimestamps = ConcurrentHashMap<String, Long>()
@@ -196,7 +226,8 @@ object PlayerImageRepository {
         }
     }
 
-    fun getCached(cacheKey: String): ResolvedPlayerImage? = memoryCache[cacheKey]
+    fun getCached(cacheKey: String): ResolvedPlayerImage? =
+        memoryCache[cacheKey] ?: verifiedSeedBundles[cacheKey]
 
     suspend fun resolve(
         cacheKey: String,
@@ -205,7 +236,7 @@ object PlayerImageRepository {
         wikiSlug: String,
         needMultipleVariants: Boolean = false
     ): ResolvedPlayerImage? {
-        val existing = memoryCache[cacheKey]
+        val existing = getCached(cacheKey)
         if (existing != null && (!needMultipleVariants || distinctUrlCount(existing) >= 4)) {
             return existing
         }
@@ -217,7 +248,7 @@ object PlayerImageRepository {
 
         return withContext(Dispatchers.IO) {
             throttle.withPermit {
-                val cached = memoryCache[cacheKey]
+                val cached = getCached(cacheKey)
                 if (cached != null && (!needMultipleVariants || distinctUrlCount(cached) >= 4)) {
                     return@withPermit cached
                 }
@@ -345,17 +376,19 @@ object PlayerImageRepository {
     private fun fetchFromTheSportsDb(queryName: String, clubName: String): ResolvedPlayerImage? {
         return try {
             val encoded = URLEncoder.encode(queryName, "UTF-8")
-            val url = "https://www.thesportsdb.com/api/v1/json/3/searchplayers.php?p=$encoded"
+            val url = "https://www.thesportsdb.com/api/v1/json/123/searchplayers.php?p=$encoded"
             val req = Request.Builder().url(url).build()
+            var bestScore = -1
+            var bestId: String? = null
+            var bestBundle: ResolvedPlayerImage? = null
+
             okHttpClient.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return null
                 val body = res.body?.string() ?: return null
+                if (!body.trimStart().startsWith("{")) return null
                 val json = JSONObject(body)
                 val players = json.optJSONArray("player") ?: return null
                 val normQuery = stripAccents(queryName).lowercase()
-
-                var bestScore = -1
-                var bestBundle: ResolvedPlayerImage? = null
 
                 for (i in 0 until players.length()) {
                     val obj = players.optJSONObject(i) ?: continue
@@ -369,7 +402,12 @@ object PlayerImageRepository {
                     else if (pName.contains(normQuery) || normQuery.contains(pName)) score += 45
                     else continue // Skip unrelated namesakes completely
 
-                    if (clubsMatch(clubName, team)) score += 80
+                    val teamMatches = clubsMatch(clubName, team)
+                    if (teamMatches) score += 90
+                    else if (team.isNotBlank() && clubName.isNotBlank() && players.length() > 1) {
+                        // Prefer skipping obvious wrong-club namesakes when multiple results exist
+                        score -= 40
+                    }
                     if (team.isNotBlank() && !team.equals("Retired", ignoreCase = true)) score += 15
 
                     val cutout = obj.optString("strCutout").takeIf { isCleanPlayerImageUrl(it) }
@@ -380,12 +418,13 @@ object PlayerImageRepository {
                         .distinct()
 
                     val hasImage = cutout != null || render != null || thumb != null || fanart.isNotEmpty()
-                    if (!hasImage) continue
-                    if (cutout != null) score += 10
-                    if (render != null) score += 10
+                    if (cutout != null) score += 12
+                    if (render != null) score += 12
+                    if (!hasImage && !teamMatches) continue
 
-                    if (score > bestScore) {
+                    if (score > bestScore && score >= 80) {
                         bestScore = score
+                        bestId = obj.optString("idPlayer").takeIf { it.isNotBlank() }
                         bestBundle = ResolvedPlayerImage(
                             cutoutUrl = cutout,
                             renderUrl = render,
@@ -394,7 +433,45 @@ object PlayerImageRepository {
                         )
                     }
                 }
-                bestBundle
+            }
+
+            // Always enrich with lookupplayer.php to retrieve full-body strRender PNG & strFanart1..4!
+            val enriched = bestId?.let { lookupTheSportsDbPlayer(it) }
+            val merged = if (enriched != null) {
+                ResolvedPlayerImage(
+                    cutoutUrl = enriched.cutoutUrl ?: bestBundle?.cutoutUrl,
+                    renderUrl = enriched.renderUrl ?: bestBundle?.renderUrl,
+                    thumbUrl = enriched.thumbUrl ?: bestBundle?.thumbUrl,
+                    fanartUrls = (enriched.fanartUrls + bestBundle?.fanartUrls.orEmpty()).distinct()
+                )
+            } else bestBundle
+            merged?.takeIf { it.hasAny() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun lookupTheSportsDbPlayer(playerId: String): ResolvedPlayerImage? {
+        return try {
+            val url = "https://www.thesportsdb.com/api/v1/json/123/lookupplayer.php?id=$playerId"
+            val req = Request.Builder().url(url).build()
+            okHttpClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return null
+                val body = res.body?.string() ?: return null
+                if (!body.trimStart().startsWith("{")) return null
+                val obj = JSONObject(body).optJSONArray("players")?.optJSONObject(0) ?: return null
+                val cutout = obj.optString("strCutout").takeIf { isCleanPlayerImageUrl(it) }
+                val render = obj.optString("strRender").takeIf { isCleanPlayerImageUrl(it) }
+                val thumb = obj.optString("strThumb").takeIf { isCleanPlayerImageUrl(it) }
+                val fanart = listOf("strFanart1", "strFanart2", "strFanart3", "strFanart4")
+                    .mapNotNull { k -> obj.optString(k).takeIf { isCleanPlayerImageUrl(it) } }
+                    .distinct()
+                ResolvedPlayerImage(
+                    cutoutUrl = cutout,
+                    renderUrl = render,
+                    thumbUrl = thumb,
+                    fanartUrls = fanart
+                ).takeIf { it.hasAny() }
             }
         } catch (_: Exception) {
             null

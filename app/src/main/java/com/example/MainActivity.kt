@@ -79,6 +79,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 private enum class AppTab(
@@ -98,17 +99,18 @@ private enum class AppTab(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        PlayerImageRepository.init(this)
-        Coil.setImageLoader(PlayerImageRepository.imageLoader(this))
-        ChampionshipRosterSync.loadCached(this)
-        lifecycleScope.launch {
-            ChampionshipRosterSync.syncAllClubs(this@MainActivity)
-        }
         enableEdgeToEdge()
         setContent {
             ChampXITheme {
                 ChampXIAppRoot()
             }
+        }
+        val appContext = applicationContext
+        lifecycleScope.launch(Dispatchers.IO) {
+            PlayerImageRepository.init(appContext)
+            Coil.setImageLoader(PlayerImageRepository.imageLoader(appContext))
+            ChampionshipRosterSync.loadCached(appContext)
+            ChampionshipRosterSync.syncAllClubs(appContext)
         }
     }
 }

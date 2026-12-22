@@ -52,8 +52,12 @@ class PlayerBackgroundRemover(
         } else {
             val scaled = scaleDownIfNeeded(working, maxDim = 640)
             val segmented = runSelfieSegmentation(scaled)
-                ?: throw IOException("No isolated player subject found in image")
-            trimTransparentBounds(segmented)
+            if (segmented != null) {
+                trimTransparentBounds(segmented)
+            } else {
+                // Soft-feathered portrait fallback keeps real player photos visible even on emulators without ML Kit Play Services
+                softOvalPortraitMask(scaled)
+            }
         }
 
         return applyVariantFraming(isolated, cropMode)
@@ -218,6 +222,47 @@ class PlayerBackgroundRemover(
                 Bitmap.createBitmap(bmp, left, 0, cropW, cropH)
             }
         }
+    }
+
+    /**
+     * Soft elliptical fade-out mask used only when on-device ML Kit segmentation is unavailable
+     * (e.g., an emulator without Play Services). Eliminates hard rectangular box edges while
+     * keeping the real footballer photo clearly visible.
+     */
+    private fun softOvalPortraitMask(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        val pixels = IntArray(w * h)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+        val cx = w * 0.5f
+        val cy = h * 0.48f
+        val rx = w * 0.47f
+        val ry = h * 0.52f
+        for (y in 0 until h) {
+            val dy = (y - cy) / ry
+            val dy2 = dy * dy
+            val row = y * w
+            for (x in 0 until w) {
+                val dx = (x - cx) / rx
+                val dist = kotlin.math.sqrt(dx * dx + dy2)
+                val alphaFactor = when {
+                    y > h * 0.88f -> (1f - ((y - h * 0.88f) / (h * 0.12f))).coerceIn(0f, 1f)
+                    dist <= 0.74f -> 1f
+                    dist >= 1.0f -> 0f
+                    else -> {
+                        val t = (1f - (dist - 0.74f) / 0.26f).coerceIn(0f, 1f)
+                        t * t * (3f - 2f * t)
+                    }
+                }
+                val idx = row + x
+                val orig = pixels[idx]
+                val a = (Color.alpha(orig) * alphaFactor).toInt().coerceIn(0, 255)
+                pixels[idx] = (orig and 0x00FFFFFF) or (a shl 24)
+            }
+        }
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        out.setPixels(pixels, 0, w, 0, 0, w, h)
+        return out
     }
 
     private companion object {
