@@ -76,6 +76,7 @@ import com.example.ui.viewmodel.ChampViewModel
 import androidx.lifecycle.lifecycleScope
 import com.example.data.repository.ChampionshipRosterSync
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -117,16 +118,26 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun ChampXIAppRoot() {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val context = LocalContext.current
+    val firebaseAvailable = remember(context) {
+        runCatching { FirebaseApp.getApps(context).isNotEmpty() }.getOrDefault(false)
+    }
+    var currentUser by remember {
+        mutableStateOf(if (firebaseAvailable) Firebase.auth.currentUser else null)
+    }
     var isGuestMode by remember { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
-            if (auth.currentUser != null) isGuestMode = false
+    DisposableEffect(firebaseAvailable) {
+        if (!firebaseAvailable) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+                if (auth.currentUser != null) isGuestMode = false
+            }
+            Firebase.auth.addAuthStateListener(listener)
+            onDispose { Firebase.auth.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
@@ -155,7 +166,7 @@ private fun ChampXIAppRoot() {
             AuthScreen(
                 onAuthSuccess = {
                     isGuestMode = false
-                    currentUser = Firebase.auth.currentUser
+                    currentUser = if (firebaseAvailable) Firebase.auth.currentUser else null
                 },
                 onPlayAsGuest = { isGuestMode = true }
             )
