@@ -19,11 +19,24 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Set up Gradle
+      - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.3.1'
 
-      - name: Prepare debug keystore
+      - name: Locate Android project & prepare debug keystore
+        id: proj
         run: |
+          SETTINGS_FILE="$(find . -maxdepth 3 \( -name 'settings.gradle.kts' -o -name 'settings.gradle' \) | head -n 1)"
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "Could not find settings.gradle.kts in repository"
+            ls -la
+            exit 1
+          fi
+          ROOT_DIR="$(dirname "$SETTINGS_FILE")"
+          echo "root_dir=$ROOT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Found Android project at: $ROOT_DIR"
+          cd "$ROOT_DIR"
           if [ -f debug.keystore.base64 ]; then
             tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
           else
@@ -40,13 +53,18 @@ jobs:
           fi
 
       - name: Build Debug APK
+        working-directory: ${{ steps.proj.outputs.root_dir }}
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --stacktrace
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew :app:assembleDebug --stacktrace
+          else
+            gradle :app:assembleDebug --stacktrace
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v5
         with:
           name: champ-xi-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.proj.outputs.root_dir }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
