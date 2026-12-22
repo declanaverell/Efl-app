@@ -1,0 +1,195 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated manager profile, coins, match record, formation, 23-card deck, and Starting XI.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the manager." },
+        "managerName": { "type": "string", "description": "Display name of the manager." },
+        "clubName": { "type": "string", "description": "Custom club name." },
+        "coins": { "type": "integer", "description": "In-game transfer coins balance." },
+        "wins": { "type": "integer", "description": "Total head-to-head match wins." },
+        "draws": { "type": "integer", "description": "Total head-to-head match draws." },
+        "losses": { "type": "integer", "description": "Total head-to-head match losses." },
+        "goalsFor": { "type": "integer", "description": "Total goals scored." },
+        "goalsAgainst": { "type": "integer", "description": "Total goals conceded." },
+        "packsOpened": { "type": "integer", "description": "Total packs opened." },
+        "rating": { "type": "integer", "description": "Club ELO rating points." },
+        "formation": {
+          "type": "string",
+          "enum": ["4-3-3", "4-4-2", "3-5-2", "4-2-3-1"],
+          "description": "Active tactical formation."
+        },
+        "deckCardIds": {
+          "type": "array",
+          "description": "Up to 23 card instance IDs forming the matchday deck."
+        },
+        "startingXiIds": {
+          "type": "array",
+          "description": "Up to 11 card instance IDs forming the starting XI."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the club was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "managerName",
+        "clubName",
+        "coins",
+        "wins",
+        "draws",
+        "losses",
+        "goalsFor",
+        "goalsAgainst",
+        "packsOpened",
+        "rating",
+        "formation",
+        "deckCardIds",
+        "startingXiIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OwnedCard": {
+      "title": "OwnedCard",
+      "description": "A collectible EFL Championship player card owned by a user.",
+      "type": "object",
+      "properties": {
+        "playerId": { "type": "string", "description": "Catalog identifier for the real footballer." },
+        "rarity": {
+          "type": "string",
+          "enum": ["COMMON", "SILVER", "GOLD", "TOTW", "ICON_HOLO"],
+          "description": "Card rarity tier."
+        },
+        "overall": { "type": "integer", "description": "Overall rating between 50 and 99." },
+        "listed": { "type": "boolean", "description": "Whether this card is currently listed on the transfer market." },
+        "acquiredFrom": {
+          "type": "string",
+          "enum": ["STARTER", "PACK", "MARKET"],
+          "description": "Source where the user acquired the card."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when acquired (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last modification (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["playerId", "rarity", "overall", "listed", "acquiredFrom", "createdAt", "updatedAt"]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Immutable record of a simulated 2D head-to-head match.",
+      "type": "object",
+      "properties": {
+        "opponentName": { "type": "string", "description": "Opponent manager or squad title." },
+        "opponentClub": { "type": "string", "description": "Opponent Championship club name." },
+        "opponentRating": { "type": "integer", "description": "Opponent team OVR rating." },
+        "homeScore": { "type": "integer", "description": "User team goals." },
+        "awayScore": { "type": "integer", "description": "Opponent team goals." },
+        "outcome": {
+          "type": "string",
+          "enum": ["WIN", "DRAW", "LOSS"],
+          "description": "Result of the match."
+        },
+        "coinsEarned": { "type": "integer", "description": "Match reward coins." },
+        "ratingDelta": { "type": "integer", "description": "ELO rating change." },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the match completed (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "opponentName",
+        "opponentClub",
+        "opponentRating",
+        "homeScore",
+        "awayScore",
+        "outcome",
+        "coinsEarned",
+        "ratingDelta",
+        "createdAt"
+      ]
+    },
+    "MarketListing": {
+      "title": "MarketListing",
+      "description": "Transfer market listing posted by a user for trading player cards.",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string", "description": "Firebase Auth UID of the seller." },
+        "sellerName": { "type": "string", "description": "Seller club display name." },
+        "cardId": { "type": "string", "description": "Seller card document ID." },
+        "playerId": { "type": "string", "description": "Catalog identifier for the footballer." },
+        "rarity": {
+          "type": "string",
+          "enum": ["COMMON", "SILVER", "GOLD", "TOTW", "ICON_HOLO"],
+          "description": "Card rarity tier."
+        },
+        "overall": { "type": "integer", "description": "Overall rating." },
+        "price": { "type": "integer", "description": "Buy-now transfer price in coins." },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "SOLD", "CANCELLED"],
+          "description": "Listing lifecycle status."
+        },
+        "buyerId": { "type": "string", "description": "Firebase Auth UID of the buyer once sold." },
+        "claimed": { "type": "boolean", "description": "Whether the seller has claimed the coin proceeds." },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when listed (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "sellerId",
+        "sellerName",
+        "cardId",
+        "playerId",
+        "rarity",
+        "overall",
+        "price",
+        "status",
+        "claimed",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private club profile, coins, deck, XI, and match record per authenticated user."
+    },
+    "/users/{userId}/cards/{cardId}": {
+      "schema": { "$ref": "#/entities/OwnedCard" },
+      "description": "Collected EFL Championship player cards owned by the user."
+    },
+    "/users/{userId}/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchRecord" },
+      "description": "Immutable head-to-head match history for the user."
+    },
+    "/market_listings/{listingId}": {
+      "schema": { "$ref": "#/entities/MarketListing" },
+      "description": "Shared transfer market listings for buying and selling cards between users."
+    }
+  }
+}

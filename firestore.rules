@@ -1,0 +1,263 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidRarity(value) {
+      return value is string && value in ['COMMON', 'SILVER', 'GOLD', 'TOTW', 'ICON_HOLO', 'ONE_OF_ONE'];
+    }
+
+    function isValidFormation(value) {
+      return value is string && value in ['4-3-3', '4-4-2', '3-5-2', '4-2-3-1'];
+    }
+
+    function isValidStringList(listVal, maxSize) {
+      return listVal is list &&
+             listVal.size() <= maxSize &&
+             (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    // --- Domain Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.managerName is string && data.managerName.size() >= 1 && data.managerName.size() <= 40 &&
+             data.clubName is string && data.clubName.size() >= 1 && data.clubName.size() <= 40 &&
+             data.coins is int && data.coins >= 0 && data.coins <= 100000000 &&
+             data.wins is int && data.wins >= 0 && data.wins <= 1000000 &&
+             data.draws is int && data.draws >= 0 && data.draws <= 1000000 &&
+             data.losses is int && data.losses >= 0 && data.losses <= 1000000 &&
+             data.goalsFor is int && data.goalsFor >= 0 && data.goalsFor <= 10000000 &&
+             data.goalsAgainst is int && data.goalsAgainst >= 0 && data.goalsAgainst <= 10000000 &&
+             data.packsOpened is int && data.packsOpened >= 0 && data.packsOpened <= 1000000 &&
+             data.rating is int && data.rating >= 0 && data.rating <= 5000 &&
+             isValidFormation(data.formation) &&
+             isValidStringList(data.deckCardIds, 23) &&
+             isValidStringList(data.startingXiIds, 11) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidOwnedCard(data) {
+      return data.playerId is string && data.playerId.size() >= 1 && data.playerId.size() <= 64 &&
+             data.playerId.matches('^[a-z0-9_\\-]+$') &&
+             isValidRarity(data.rarity) &&
+             data.overall is int && data.overall >= 50 && data.overall <= 99 &&
+             data.listed is bool &&
+             data.acquiredFrom is string && data.acquiredFrom in ['STARTER', 'PACK', 'MARKET'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMatchRecord(data) {
+      return data.opponentName is string && data.opponentName.size() >= 1 && data.opponentName.size() <= 60 &&
+             data.opponentClub is string && data.opponentClub.size() >= 1 && data.opponentClub.size() <= 50 &&
+             data.opponentRating is int && data.opponentRating >= 40 && data.opponentRating <= 99 &&
+             data.homeScore is int && data.homeScore >= 0 && data.homeScore <= 30 &&
+             data.awayScore is int && data.awayScore >= 0 && data.awayScore <= 30 &&
+             data.outcome is string && data.outcome in ['WIN', 'DRAW', 'LOSS'] &&
+             data.coinsEarned is int && data.coinsEarned >= 0 && data.coinsEarned <= 10000 &&
+             data.ratingDelta is int && data.ratingDelta >= -100 && data.ratingDelta <= 100 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidMarketListing(data) {
+      return data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
+             data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 40 &&
+             data.cardId is string && isValidId(data.cardId) &&
+             data.playerId is string && data.playerId.size() >= 1 && data.playerId.size() <= 64 &&
+             data.playerId.matches('^[a-z0-9_\\-]+$') &&
+             isValidRarity(data.rarity) &&
+             data.overall is int && data.overall >= 50 && data.overall <= 99 &&
+             data.price is int && data.price >= 100 && data.price <= 500000 &&
+             data.status is string && data.status in ['ACTIVE', 'SOLD', 'CANCELLED'] &&
+             (!('buyerId' in data) || (data.buyerId is string && data.buyerId.size() >= 1 && data.buyerId.size() <= 128)) &&
+             data.claimed is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Collection: /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'managerName', 'clubName', 'coins',
+                         'wins', 'draws', 'losses', 'goalsFor', 'goalsAgainst',
+                         'packsOpened', 'rating', 'formation',
+                         'deckCardIds', 'startingXiIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'managerName', 'clubName', 'coins',
+                         'wins', 'draws', 'losses', 'goalsFor', 'goalsAgainst',
+                         'packsOpened', 'rating', 'formation',
+                         'deckCardIds', 'startingXiIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'managerName', 'clubName', 'coins',
+                         'wins', 'draws', 'losses', 'goalsFor', 'goalsAgainst',
+                         'packsOpened', 'rating', 'formation',
+                         'deckCardIds', 'startingXiIds', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- Subcollection: /users/{userId}/cards/{cardId} ---
+      match /cards/{cardId} {
+        allow get: if isOwner(userId) && isValidId(cardId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(cardId) &&
+                         incoming().keys().hasAll([
+                           'playerId', 'rarity', 'overall', 'listed',
+                           'acquiredFrom', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'playerId', 'rarity', 'overall', 'listed',
+                           'acquiredFrom', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidOwnedCard(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(cardId) &&
+                         isValidOwnedCard(incoming()) &&
+                         incoming().playerId == existing().playerId &&
+                         incoming().rarity == existing().rarity &&
+                         incoming().overall == existing().overall &&
+                         incoming().acquiredFrom == existing().acquiredFrom &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['listed', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(cardId);
+      }
+
+      // --- Subcollection: /users/{userId}/matches/{matchId} ---
+      match /matches/{matchId} {
+        allow get: if isOwner(userId) && isValidId(matchId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(matchId) &&
+                         incoming().keys().hasAll([
+                           'opponentName', 'opponentClub', 'opponentRating',
+                           'homeScore', 'awayScore', 'outcome',
+                           'coinsEarned', 'ratingDelta', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'opponentName', 'opponentClub', 'opponentRating',
+                           'homeScore', 'awayScore', 'outcome',
+                           'coinsEarned', 'ratingDelta', 'createdAt'
+                         ]) &&
+                         isValidMatchRecord(incoming());
+
+        // Terminal match record: immutable after creation
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(matchId);
+      }
+    }
+
+    // --- Collection: /market_listings/{listingId} ---
+    match /market_listings/{listingId} {
+      allow get: if isSignedIn() && isValidId(listingId);
+      allow list: if isSignedIn() && (
+        resource.data.status == 'ACTIVE' ||
+        resource.data.sellerId == request.auth.uid ||
+        resource.data.buyerId == request.auth.uid
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(listingId) &&
+                       incoming().sellerId == request.auth.uid &&
+                       incoming().status == 'ACTIVE' &&
+                       incoming().claimed == false &&
+                       !('buyerId' in incoming()) &&
+                       incoming().keys().hasAll([
+                         'sellerId', 'sellerName', 'cardId', 'playerId',
+                         'rarity', 'overall', 'price', 'status', 'claimed',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'sellerId', 'sellerName', 'cardId', 'playerId',
+                         'rarity', 'overall', 'price', 'status', 'claimed',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidMarketListing(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(listingId) &&
+                       isValidMarketListing(incoming()) &&
+                       incoming().sellerId == existing().sellerId &&
+                       incoming().sellerName == existing().sellerName &&
+                       incoming().cardId == existing().cardId &&
+                       incoming().playerId == existing().playerId &&
+                       incoming().rarity == existing().rarity &&
+                       incoming().overall == existing().overall &&
+                       incoming().price == existing().price &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Another signed-in user buys an ACTIVE listing
+                         (existing().status == 'ACTIVE' &&
+                          request.auth.uid != existing().sellerId &&
+                          incoming().status == 'SOLD' &&
+                          incoming().buyerId == request.auth.uid &&
+                          incoming().claimed == false &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'buyerId', 'updatedAt'])) ||
+                         // Action 2: Seller cancels their own ACTIVE listing
+                         (existing().status == 'ACTIVE' &&
+                          request.auth.uid == existing().sellerId &&
+                          incoming().status == 'CANCELLED' &&
+                          !('buyerId' in incoming()) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         // Action 3: Seller claims coin proceeds once after SOLD (terminal lock after claimed == true)
+                         (existing().status == 'SOLD' &&
+                          existing().claimed == false &&
+                          request.auth.uid == existing().sellerId &&
+                          incoming().status == 'SOLD' &&
+                          incoming().buyerId == existing().buyerId &&
+                          incoming().claimed == true &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['claimed', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(listingId) &&
+                       existing().sellerId == request.auth.uid &&
+                       existing().status != 'SOLD';
+    }
+  }
+}

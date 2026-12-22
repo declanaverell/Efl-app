@@ -1,0 +1,6 @@
+{
+  "name": "Champ XI",
+  "description": "EFL Championship card pack simulator, trading market, rankings, and animated 2D head-to-head match game featuring real players led by Will Lankshear (92).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
